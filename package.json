@@ -1,0 +1,37 @@
+{
+  "name": "podcast-hosting-platform",
+  "version": "1.0.0",
+  "description": "独立播客托管与 RSS 发布站",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm:dev:*\"",
+    "dev:api": "npm run dev -w @podcast/api-server",
+    "dev:media": "npm run dev -w @podcast/media-pipeline",
+    "dev:feed": "npm run dev -w @podcast/feed-service",
+    "dev:analytics": "npm run dev -w @podcast/analytics",
+    "dev:public": "npm run dev -w @podcast/public-site",
+    "dev:dashboard": "npm run dev -w @podcast/creator-dashboard",
+    "build": "npm run build -ws --if-present",
+    "start": "concurrently \"npm:start:*\"",
+    "start:api": "npm run start -w @podcast/api-server",
+    "start:media": "npm run start -w @podcast/media-pipeline",
+    "start:feed": "npm run start -w @podcast/feed-service",
+    "start:analytics": "npm run start -w @podcast/analytics",
+    "start:public": "npm run start -w @podcast/public-site",
+    "start:dashboard": "npm run start -w @podcast/creator-dashboard",
+    "db:generate": "npm run db:generate -w @podcast/shared",
+    "db:migrate": "npm run db:migrate -w @podcast/shared",
+    "db:seed": "npm run db:seed -w @podcast/shared"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "typescript": "^5.4.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

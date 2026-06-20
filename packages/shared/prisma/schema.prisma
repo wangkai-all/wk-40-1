@@ -1,0 +1,335 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  CREATOR
+  ADMIN
+}
+
+enum EpisodeStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum MediaStatus {
+  UPLOADED
+  PROCESSING
+  TRANSCODED
+  NORMALIZED
+  DISTRIBUTED
+  FAILED
+}
+
+enum CommentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SPAM
+}
+
+enum FeedFormat {
+  RSS
+  ATOM
+  JSON
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  username      String    @unique
+  passwordHash  String
+  displayName   String?
+  avatarUrl     String?
+  bio           String?
+  role          UserRole  @default(USER)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  lastLoginAt   DateTime?
+
+  shows         Show[]
+  comments      Comment[]
+  subscriptions Subscription[]
+  apiKeys       ApiKey[]
+}
+
+model ApiKey {
+  id            String    @id @default(cuid())
+  userId        String
+  name          String
+  key           String    @unique
+  permissions   String[]
+  expiresAt     DateTime?
+  createdAt     DateTime  @default(now())
+  lastUsedAt    DateTime?
+
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Show {
+  id            String    @id @default(cuid())
+  userId        String
+  title         String
+  slug          String    @unique
+  description   String
+  coverImageUrl String?
+  language      String    @default("zh-CN")
+  category      String
+  subcategory   String?
+  authorName    String
+  authorEmail   String
+  copyright     String?
+  websiteUrl    String?
+  explicit      Boolean   @default(false)
+  complete      Boolean   @default(false)
+  blocked       Boolean   @default(false)
+  customDomain          String?   @unique
+  customDomainVerified  Boolean   @default(false)
+  themeId               String?   @default("light")
+  themeConfig           Json?
+  createdAt             DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  episodes      Episode[]
+  sponsors      Sponsor[]
+  subscriptions Subscription[]
+  feedCaches    FeedCache[]
+
+  @@index([userId])
+  @@index([slug])
+  @@index([customDomain])
+}
+
+model Episode {
+  id                String         @id @default(cuid())
+  showId            String
+  title             String
+  slug              String
+  description       String
+  shownotes         String?
+  duration          Int
+  publishAt         DateTime
+  status            EpisodeStatus  @default(DRAFT)
+  explicit          Boolean        @default(false)
+  episodeNumber     Int?
+  seasonNumber      Int?
+  episodeType       String         @default("full")
+  coverImageUrl     String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  show              Show           @relation(fields: [showId], references: [id], onDelete: Cascade)
+  media             Media?
+  chapters          Chapter[]
+  comments          Comment[]
+  downloadLogs      DownloadLog[]
+  sponsorPlacements SponsorPlacement[]
+
+  @@unique([showId, slug])
+  @@index([showId])
+  @@index([status, publishAt])
+}
+
+model Media {
+  id              String       @id @default(cuid())
+  episodeId       String       @unique
+  originalUrl     String
+  originalSize    Int
+  originalFormat  String
+  processedUrl    String?
+  processedSize   Int?
+  processedFormat String?      @default("mp3")
+  bitrate         Int?         @default(128)
+  sampleRate      Int?         @default(44100)
+  channels        Int?         @default(2)
+  loudness        Float?
+  peak            Float?
+  status          MediaStatus  @default(UPLOADED)
+  errorMessage    String?
+  cdnUrl          String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  episode         Episode      @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  transcodes      MediaTranscode[]
+
+  @@index([status])
+}
+
+model MediaTranscode {
+  id         String      @id @default(cuid())
+  mediaId    String
+  format     String
+  bitrate    Int
+  url        String
+  size       Int
+  createdAt  DateTime    @default(now())
+
+  media      Media       @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@index([mediaId])
+}
+
+model Chapter {
+  id          String   @id @default(cuid())
+  episodeId   String
+  startTime   Int
+  endTime     Int?
+  title       String
+  description String?
+  url         String?
+  imageUrl    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  episode     Episode  @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@index([episodeId])
+  @@index([episodeId, startTime])
+}
+
+model Sponsor {
+  id           String   @id @default(cuid())
+  showId       String
+  name         String
+  websiteUrl   String
+  logoUrl      String?
+  description  String?
+  affiliateCode String?
+  isActive     Boolean  @default(true)
+  startsAt     DateTime?
+  endsAt       DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  show         Show     @relation(fields: [showId], references: [id], onDelete: Cascade)
+  placements   SponsorPlacement[]
+
+  @@index([showId])
+}
+
+model SponsorPlacement {
+  id         String   @id @default(cuid())
+  episodeId  String
+  sponsorId  String
+  position   String
+  startTime  Int?
+  endTime    Int?
+  customText String?
+  linkText   String?
+  createdAt  DateTime @default(now())
+
+  episode    Episode  @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  sponsor    Sponsor  @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+
+  @@index([episodeId])
+  @@index([sponsorId])
+}
+
+model Comment {
+  id        String         @id @default(cuid())
+  episodeId String
+  userId    String
+  parentId  String?
+  content   String
+  status    CommentStatus  @default(PENDING)
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  episode   Episode        @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent    Comment?       @relation("CommentReplies", fields: [parentId], references: [id])
+  replies   Comment[]      @relation("CommentReplies")
+
+  @@index([episodeId, status])
+  @@index([userId])
+}
+
+model Subscription {
+  id        String   @id @default(cuid())
+  showId    String
+  userId    String
+  feedFormat FeedFormat @default(RSS)
+  userAgent String?
+  ipAddress String?
+  lastSeenAt DateTime?
+  createdAt DateTime @default(now())
+
+  show      Show     @relation(fields: [showId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([showId, userId])
+  @@index([showId])
+}
+
+model DownloadLog {
+  id         String   @id @default(cuid())
+  episodeId  String
+  ipAddress  String?
+  userAgent  String?
+  referer    String?
+  range      String?
+  bytesSent  Int?
+  country    String?
+  city       String?
+  deviceType String?
+  os         String?
+  app        String?
+  createdAt  DateTime @default(now())
+
+  episode    Episode  @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@index([episodeId])
+  @@index([createdAt])
+}
+
+model FeedCache {
+  id         String     @id @default(cuid())
+  showId     String
+  format     FeedFormat
+  etag       String     @unique
+  content    String
+  expiresAt  DateTime
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  show       Show       @relation(fields: [showId], references: [id], onDelete: Cascade)
+
+  @@unique([showId, format])
+  @@index([showId])
+  @@index([expiresAt])
+}
+
+model AnalyticsDaily {
+  id            String   @id @default(cuid())
+  showId        String
+  date          DateTime
+  downloads     Int      @default(0)
+  listens       Int      @default(0)
+  subscribers   Int      @default(0)
+  newSubscribers Int     @default(0)
+  comments      Int      @default(0)
+  avgListenTime Float?
+  createdAt     DateTime @default(now())
+
+  show          Show     @relation(fields: [showId], references: [id], onDelete: Cascade)
+
+  @@unique([showId, date])
+  @@index([showId, date])
+}
